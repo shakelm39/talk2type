@@ -19,11 +19,15 @@ class VoiceCommandProcessorTest {
 
     @Test fun deleteLastSentence() {
         assertEquals("আমি ভালো আছি।", t("আমি ভালো আছি। তুমি কেমন আছো?", "শেষ বাক্য মুছো"))
+        assertEquals("আমি ভালো আছি।", t("আমি ভালো আছি। তুমি কেমন আছো?", "শেষ বাক্য মুসো"))
+        assertEquals("আমি ভালো আছি।", t("আমি ভালো আছি। তুমি কেমন আছো?", "শেষ বাক্য মুছে দিন"))
         assertEquals("এক। চার", t("এক। দুই", "তিন শেষ বাক্য মুছো চার"))
     }
 
     @Test fun clearAndFieldFallback() {
         assertEquals("", t("কিছু লেখা", "সব মুছো"))
+        assertEquals("", t("কিছু লেখা", "সব মুস"))
+        assertEquals("", t("কিছু লেখা", "সব মুছে দিন"))
         val r1 = VoiceCommandProcessor.apply("", "সব মুছো")
         assertTrue(r1.fieldClearLastDictation)
         val r2 = VoiceCommandProcessor.apply("", "শেষ বাক্য মুছো")

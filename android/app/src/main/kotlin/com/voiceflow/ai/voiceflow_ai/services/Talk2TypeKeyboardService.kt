@@ -2254,10 +2254,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                     ic.setComposingText("", 1)
                     ic.finishComposingText()
                     val before = ic.getTextBeforeCursor(500, 0)?.toString() ?: ""
+                    val trimmed = before.trimEnd()
+                    val body = trimmed.trimEnd { it in "।?!.\n" }
                     val delimiters = listOf('।', '?', '!', '\n')
                     var lastIdx = -1
-                    for (i in before.length - 2 downTo 0) {
-                        if (before[i] in delimiters) {
+                    for (i in body.length - 1 downTo 0) {
+                        if (body[i] in delimiters) {
                             lastIdx = i
                             break
                         }
