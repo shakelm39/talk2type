@@ -14,6 +14,7 @@ import '../providers/permission_provider.dart';
 import '../providers/voiceflow_provider.dart';
 import 'api_key_setup_screen.dart';
 import 'history_screen.dart';
+import 'keyboard_theme_screen.dart';
 import 'permission_dashboard_screen.dart';
 import 'test_ai_dialog.dart';
 import 'upgrade_screen.dart';
@@ -34,14 +35,19 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
     WidgetsBinding.instance.addObserver(this);
 
     NativeBridge.registerRouteCallback((route) async {
-      if (route == 'upgrade' && mounted) {
+      if ((route == 'upgrade' || route == '/upgrade') && mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const UpgradeScreen()),
         );
         if (mounted) setState(() {});
-      } else if (route == 'permissions' && mounted) {
+      } else if ((route == 'permissions' || route == '/permission-dashboard') && mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const PermissionDashboardScreen()),
+        );
+        if (mounted) setState(() {});
+      } else if ((route == 'theme' || route == '/theme') && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const KeyboardThemeScreen()),
         );
         if (mounted) setState(() {});
       }
@@ -1005,6 +1011,58 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
                 },
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          const Divider(color: AppColors.surfaceLight, height: 1),
+          const SizedBox(height: 10),
+
+          // 5. Keyboard Theme (Settings -> Theme)
+          InkWell(
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const KeyboardThemeScreen()),
+              );
+              if (mounted) setState(() {});
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.palette_rounded, color: AppColors.primaryLight, size: 18),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "কিবোর্ড থিম (Theme)",
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          "লাইট, ডার্ক, রঙিন থিম, ছবি ও কি বর্ডার পরিবর্তন করুন",
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                ],
+              ),
+            ),
           ),
         ],
       ),

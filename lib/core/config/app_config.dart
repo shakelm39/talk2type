@@ -98,10 +98,29 @@ class AppConfig {
   static const String keyKbSound = "vf_kb_sound";
   static const String keyKbAiPolish = "vf_kb_ai_polish";
 
+  // Keyboard Theme Settings
+  static const String keyKbThemeId = "vf_kb_theme_id";
+  static const String keyKbKeyBorders = "vf_kb_key_borders";
+  static const String keyKbThemeBgPath = "vf_kb_theme_bg_path";
+  static const String keyKbThemeBgRawPath = "vf_kb_theme_bg_raw_path";
+  static const String keyKbThemeBgVersion = "vf_kb_theme_bg_version";
+  static const String keyKbThemeBgBrightness = "vf_kb_theme_bg_brightness";
+  static const String keyKbThemeBgBlur = "vf_kb_theme_bg_blur";
+  static const String keyKbThemeAccent = "vf_kb_theme_accent";
+
   static String kbTypingLang = "bn"; // "bn" (বাংলা ফোনেটিক) or "en" (English)
   static bool kbVibrate = true;
   static bool kbSound = false;
   static bool kbAiPolish = true;
+
+  static String kbThemeId = "default_dark";
+  static bool kbKeyBorders = true;
+  static String? kbThemeBgPath;
+  static String? kbThemeBgRawPath;
+  static int kbThemeBgVersion = 0;
+  static double kbThemeBgBrightness = 0.65;
+  static double kbThemeBgBlur = 0.0;
+  static String kbThemeAccent = "#FF0A7A";
 
   /// Helper to check if a key string is valid (non-empty and not dummy placeholder)
   static bool isValidKey(String? k) {
@@ -265,6 +284,16 @@ class AppConfig {
     kbVibrate = prefs.getBool(keyKbVibrate) ?? true;
     kbSound = prefs.getBool(keyKbSound) ?? false;
     kbAiPolish = prefs.getBool(keyKbAiPolish) ?? true;
+
+    // Load keyboard theme settings
+    kbThemeId = prefs.getString(keyKbThemeId) ?? "default_dark";
+    kbKeyBorders = prefs.getBool(keyKbKeyBorders) ?? true;
+    kbThemeBgPath = prefs.getString(keyKbThemeBgPath);
+    kbThemeBgRawPath = prefs.getString(keyKbThemeBgRawPath);
+    kbThemeBgVersion = prefs.getInt(keyKbThemeBgVersion) ?? 0;
+    kbThemeBgBrightness = prefs.getDouble(keyKbThemeBgBrightness) ?? 0.65;
+    kbThemeBgBlur = prefs.getDouble(keyKbThemeBgBlur) ?? 0.0;
+    kbThemeAccent = prefs.getString(keyKbThemeAccent) ?? "#FF0A7A";
   }
 
   /// Save keyboard typing language setting ("bn" or "en")
@@ -293,6 +322,56 @@ class AppConfig {
     kbAiPolish = enabled;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyKbAiPolish, enabled);
+  }
+
+  /// Save keyboard theme settings atomically (applies on next keyboard open)
+  static Future<void> saveKbTheme({
+    required String themeId,
+    required bool keyBorders,
+    String? bgPath,
+    String? bgRawPath,
+    int? bgVersion,
+    double? brightness,
+    double? blur,
+    String? accentHex,
+  }) async {
+    kbThemeId = themeId;
+    kbKeyBorders = keyBorders;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyKbThemeId, themeId);
+    await prefs.setBool(keyKbKeyBorders, keyBorders);
+
+    if (bgPath != null) {
+      kbThemeBgPath = bgPath;
+      await prefs.setString(keyKbThemeBgPath, bgPath);
+    }
+    if (bgRawPath != null) {
+      kbThemeBgRawPath = bgRawPath;
+      await prefs.setString(keyKbThemeBgRawPath, bgRawPath);
+    }
+    if (bgVersion != null) {
+      kbThemeBgVersion = bgVersion;
+      await prefs.setInt(keyKbThemeBgVersion, bgVersion);
+    }
+    if (brightness != null) {
+      kbThemeBgBrightness = brightness;
+      await prefs.setDouble(keyKbThemeBgBrightness, brightness);
+    }
+    if (blur != null) {
+      kbThemeBgBlur = blur;
+      await prefs.setDouble(keyKbThemeBgBlur, blur);
+    }
+    if (accentHex != null) {
+      kbThemeAccent = accentHex;
+      await prefs.setString(keyKbThemeAccent, accentHex);
+    }
+  }
+
+  /// Save key borders toggle alone
+  static Future<void> setKbKeyBorders(bool enabled) async {
+    kbKeyBorders = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(keyKbKeyBorders, enabled);
   }
 
   /// Save floating mic enabled setting (optional extra, default false)

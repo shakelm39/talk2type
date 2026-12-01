@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val CHANNEL_NAME = "com.voiceflow.ai/native_bridge"
         private const val REQUEST_RECORD_AUDIO = 101
+        private const val REQUEST_PICK_THEME_IMAGE = 202
         private const val TAG = "Talk2TypeMainActivity"
         private var methodChannel: MethodChannel? = null
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -59,6 +60,7 @@ class MainActivity : FlutterActivity() {
     private var comparisonRecognizer: SpeechRecognizer? = null
     private var comparisonNativeText: String = ""
     private var initialSharedAudioPath: String? = null
+    private var pendingThemeImageResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -535,10 +537,140 @@ class MainActivity : FlutterActivity() {
                         result.error("SHARE_ERROR", e.message, null)
                     }
                 }
+                "pickKeyboardThemeImage" -> {
+                    if (pendingThemeImageResult != null) {
+                        result.error("PICKER_BUSY", "Photo picker already open", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingThemeImageResult = result
+                    try {
+                        val pickIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).apply {
+                                type = "image/*"
+                            }
+                        } else {
+                            Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "image/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            }
+                        }
+                        startActivityForResult(pickIntent, REQUEST_PICK_THEME_IMAGE)
+                    } catch (e: Exception) {
+                        try {
+                            val fallbackIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "image/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            }
+                            startActivityForResult(fallbackIntent, REQUEST_PICK_THEME_IMAGE)
+                        } catch (e2: Exception) {
+                            pendingThemeImageResult = null
+                            result.error("PICKER_FAILED", e2.message, null)
+                        }
+                    }
+                }
+                "saveKeyboardThemePhoto" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_BYTES", "Image bytes required", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val dir = java.io.File(filesDir, "kb_theme").apply { if (!exists()) mkdirs() }
+                            dir.listFiles()?.forEach { f ->
+                                if (f.name.startsWith("bg_") && f.name.endsWith(".png")) {
+                                    f.delete()
+                                }
+                            }
+                            val dest = java.io.File(dir, "bg_${System.currentTimeMillis()}.png")
+                            dest.writeBytes(bytes)
+                            mainHandler.post { result.success(dest.absolutePath) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("SAVE_FAILED", e.message, null) }
+                        }
+                    }.start()
+                }
                 else -> {
                     result.notImplemented()
                 }
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_THEME_IMAGE) {
+            val res = pendingThemeImageResult
+            pendingThemeImageResult = null
+            if (res == null) return
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                res.success(null)
+                return
+            }
+            Thread {
+                val savedPath = copyAndDownscalePickedImage(uri)
+                mainHandler.post { res.success(savedPath) }
+            }.start()
+        }
+    }
+
+    private fun copyAndDownscalePickedImage(uri: Uri): String? {
+        return try {
+            val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts)
+            }
+            var sampleSize = 1
+            val maxDim = 1280
+            while ((boundsOpts.outWidth / sampleSize) > maxDim || (boundsOpts.outHeight / sampleSize) > maxDim) {
+                sampleSize *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            var bitmap = contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts)
+            } ?: return null
+
+            // Apply EXIF rotation if present
+            try {
+                contentResolver.openInputStream(uri)?.use { exifStream ->
+                    val exif = android.media.ExifInterface(exifStream)
+                    val orientation = exif.getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                    val degrees = when (orientation) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                    if (degrees != 0f) {
+                        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+                        val rotated = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                        if (rotated !== bitmap) {
+                            bitmap.recycle()
+                            bitmap = rotated
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            val dir = java.io.File(filesDir, "kb_theme").apply { if (!exists()) mkdirs() }
+            dir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("raw_") && f.name.endsWith(".jpg")) {
+                    f.delete()
+                }
+            }
+            val outFile = java.io.File(dir, "raw_${System.currentTimeMillis()}.jpg")
+            outFile.outputStream().use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            bitmap.recycle()
+            outFile.absolutePath
+        } catch (e: Exception) {
+            Log.e(TAG, "copyAndDownscalePickedImage failed: ${e.message}", e)
+            null
         }
     }
 

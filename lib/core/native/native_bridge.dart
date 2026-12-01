@@ -426,4 +426,22 @@ class NativeBridge {
       return false;
     }
   }
+
+  /// Pick a photo from gallery via system Photo Picker (no storage permission needed)
+  static Future<String?> pickKeyboardThemeImage() async {
+    try {
+      return await _channel.invokeMethod<String>('pickKeyboardThemeImage');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Save cropped/filtered keyboard background PNG bytes to private app storage
+  static Future<String?> saveKeyboardThemePhoto(Uint8List bytes) async {
+    try {
+      return await _channel.invokeMethod<String>('saveKeyboardThemePhoto', {'bytes': bytes});
+    } catch (_) {
+      return null;
+    }
+  }
 }
