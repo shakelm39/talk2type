@@ -53,7 +53,7 @@ class PhoneticBanglaTest {
             // Conjuncts (যুক্তাক্ষর) test cases
             "proshno" to "প্রশ্ন",
             "brahmoN" to "ব্রাহ্মণ",
-            "chinho" to "চিহ্ন",
+            "cinho" to "চিহ্ন",
             "jihwa" to "জিহ্বা",
             "bashpo" to "বাষ্প",
             "sombhob" to "সম্ভব",
@@ -70,6 +70,15 @@ class PhoneticBanglaTest {
             "r+k" to "র্ক",
             "du:kh" to "দুঃখ",
             "muktizuddho" to "মুক্তিযুদ্ধ",
+            // Avro c/ch rule
+            "chobi" to "ছবি",
+            "achi" to "আছি",
+            "cha" to "ছা",
+            "ca" to "চা",
+            "bacca" to "বাচ্চা",
+            "iccha" to "ইচ্ছা",
+            "nishcoy" to "নিশ্চয়",
+            "kichu" to "কিছু",
         )
         for ((input, expected) in cases) {
             assertEquals("Failed for input '$input'", expected, PhoneticBangla.convert(input))

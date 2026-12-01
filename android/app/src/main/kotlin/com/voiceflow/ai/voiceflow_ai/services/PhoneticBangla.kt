@@ -70,7 +70,9 @@ object PhoneticBangla {
         "nchh" to "ঞ্ছ",
         "kSh" to "ক্ষ",
         "kkh" to "ক্ষ",
-        "chh" to "ছ",
+        "chh" to "ছ",   // legacy spelling still works
+        "cch" to "চ্ছ",
+        "shc" to "শ্চ",
         "ggy" to "জ্ঞ",
         "t``" to "ৎ",
         "ndh" to "ন্ধ",
@@ -107,10 +109,11 @@ object PhoneticBangla {
         "nTh" to "ণ্ঠ",
         "nDh" to "ণ্ঢ",
         "jjh" to "জ্ঝ",
+        "cc" to "চ্চ",
         "bh" to "ভ",
         "kh" to "খ",
         "gh" to "ঘ",
-        "ch" to "চ",
+        "ch" to "ছ",   // Avro: ch = ছ (c = চ)
         "jh" to "ঝ",
         "Th" to "ঠ",
         "th" to "থ",
