@@ -1,5 +1,17 @@
 import 'package:flutter/material.dart';
 
+enum KeyboardThemeCategory { standard, neon }
+
+enum NeonThemeStyle {
+  none,
+  neonOutline,
+  neonPinkBlue,
+  glossyJelly,
+  rgbGlow,
+  rgbGlowPhoto,
+  cyberBlue,
+}
+
 class KeyboardThemePreset {
   final String id;
   final String name;
@@ -14,6 +26,11 @@ class KeyboardThemePreset {
   final Color accentColor;
   final Color toolbarIconColor;
   final bool isLight;
+  final KeyboardThemeCategory category;
+  final NeonThemeStyle neonStyle;
+  final bool isRainbow;
+
+  bool get isNeon => neonStyle != NeonThemeStyle.none;
 
   const KeyboardThemePreset({
     required this.id,
@@ -29,6 +46,9 @@ class KeyboardThemePreset {
     required this.accentColor,
     required this.toolbarIconColor,
     required this.isLight,
+    this.category = KeyboardThemeCategory.standard,
+    this.neonStyle = NeonThemeStyle.none,
+    this.isRainbow = false,
   });
 }
 
@@ -184,7 +204,158 @@ class KeyboardThemes {
       toolbarIconColor: Color(0xFFE4E4E7),
       isLight: false,
     ),
+    // =========================================================================
+    // NEON / RGB PRESETS
+    // =========================================================================
+    KeyboardThemePreset(
+      id: 'neon_outline',
+      name: 'Neon Outline',
+      nameBn: 'নিয়ন আউটলাইন',
+      backgroundColor: Color(0xFF06091A),
+      keyColor: Color(0x10000000),
+      keyShadowColor: Color(0xFF030510),
+      keyBorderColor: Color(0xFF00E5FF),
+      keyTextColor: Color(0xFFFFFFFF),
+      specialKeyColor: Color(0x260F172A),
+      specialKeyTextColor: Color(0xFFE0F2FE),
+      accentColor: Color(0xFF00E5FF),
+      toolbarIconColor: Color(0xFF38BDF8),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.neonOutline,
+      isRainbow: true,
+    ),
+    KeyboardThemePreset(
+      id: 'neon_pink_blue',
+      name: 'Neon Outline Pink-Blue',
+      nameBn: 'নিয়ন পিংক-ব্লু',
+      backgroundColor: Color(0xFF08081C),
+      keyColor: Color(0x10000000),
+      keyShadowColor: Color(0xFF040410),
+      keyBorderColor: Color(0xFFFF1E8A),
+      keyTextColor: Color(0xFFFFFFFF),
+      specialKeyColor: Color(0x291E1B4B),
+      specialKeyTextColor: Color(0xFFF5D0FE),
+      accentColor: Color(0xFFFF1E8A),
+      toolbarIconColor: Color(0xFF38BDF8),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.neonPinkBlue,
+      isRainbow: false,
+    ),
+    KeyboardThemePreset(
+      id: 'glossy_jelly',
+      name: 'Glossy Jelly',
+      nameBn: 'গ্লসি জেলি',
+      backgroundColor: Color(0xFF09071A),
+      keyColor: Color(0xFF7C3AED),
+      keyShadowColor: Color(0xFF050310),
+      keyBorderColor: Color(0x80FFFFFF),
+      keyTextColor: Color(0xFFFFFFFF),
+      specialKeyColor: Color(0xFF3B0764),
+      specialKeyTextColor: Color(0xFFFFFFFF),
+      accentColor: Color(0xFFEC4899),
+      toolbarIconColor: Color(0xFFF472B6),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.glossyJelly,
+      isRainbow: true,
+    ),
+    KeyboardThemePreset(
+      id: 'rgb_glow',
+      name: 'RGB Glow',
+      nameBn: 'আরজিবি গ্লো',
+      backgroundColor: Color(0xFF05050A),
+      keyColor: Color(0xFF0A0B10),
+      keyShadowColor: Color(0xFF000000),
+      keyBorderColor: Color(0xFF22D3EE),
+      keyTextColor: Color(0xFFFFFFFF),
+      specialKeyColor: Color(0xFF0E1018),
+      specialKeyTextColor: Color(0xFFE2E8F0),
+      accentColor: Color(0xFF22D3EE),
+      toolbarIconColor: Color(0xFF22D3EE),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.rgbGlow,
+      isRainbow: true,
+    ),
+    KeyboardThemePreset(
+      id: 'rgb_glow_photo',
+      name: 'RGB Glow on Photo',
+      nameBn: 'ফটোতে আরজিবি গ্লো',
+      backgroundColor: Color(0xFF0A0B14),
+      keyColor: Color(0xCC090B12),
+      keyShadowColor: Color(0xFF000000),
+      keyBorderColor: Color(0xFFFF1E8A),
+      keyTextColor: Color(0xFFFFFFFF),
+      specialKeyColor: Color(0xD90E111C),
+      specialKeyTextColor: Color(0xFFF1F5F9),
+      accentColor: Color(0xFFFF1E8A),
+      toolbarIconColor: Color(0xFFFFFFFF),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.rgbGlowPhoto,
+      isRainbow: true,
+    ),
+    KeyboardThemePreset(
+      id: 'cyber_blue',
+      name: 'Cyber Blue',
+      nameBn: 'সাইবার ব্লু',
+      backgroundColor: Color(0xFF080D2B),
+      keyColor: Color(0x400C224A),
+      keyShadowColor: Color(0xFF040718),
+      keyBorderColor: Color(0xFF00F0FF),
+      keyTextColor: Color(0xFFE0FCFF),
+      specialKeyColor: Color(0x55102B5C),
+      specialKeyTextColor: Color(0xFF7DD3FC),
+      accentColor: Color(0xFF00F0FF),
+      toolbarIconColor: Color(0xFF00F0FF),
+      isLight: false,
+      category: KeyboardThemeCategory.neon,
+      neonStyle: NeonThemeStyle.cyberBlue,
+      isRainbow: false,
+    ),
   ];
+
+  static List<KeyboardThemePreset> get standardPresets =>
+      presets.where((p) => p.category == KeyboardThemeCategory.standard).toList();
+
+  static List<KeyboardThemePreset> get neonPresets =>
+      presets.where((p) => p.category == KeyboardThemeCategory.neon).toList();
+
+  static Color neonColorAt(
+    NeonThemeStyle style,
+    double colFraction,
+    int rowIndex,
+    double ledPhase,
+  ) {
+    final x = colFraction.clamp(0.0, 1.0);
+    final phase = ledPhase % 1.0;
+    switch (style) {
+      case NeonThemeStyle.neonOutline:
+      case NeonThemeStyle.glossyJelly:
+      case NeonThemeStyle.rgbGlow:
+      case NeonThemeStyle.rgbGlowPhoto:
+        final hue = ((x * 300.0) + (rowIndex * 18.0) + (phase * 360.0)) % 360.0;
+        final sat = style == NeonThemeStyle.glossyJelly ? 0.88 : 0.96;
+        return HSVColor.fromAHSV(1.0, hue, sat, 1.0).toColor();
+      case NeonThemeStyle.neonPinkBlue:
+        final v = (x + rowIndex * 0.08 + phase) % 1.0;
+        final wave = 1.0 - ((v * 2.0) - 1.0).abs();
+        const pink = Color(0xFFFF1E8A);
+        const violet = Color(0xFF8B5CF6);
+        const cyan = Color(0xFF00D4FF);
+        return wave < 0.5
+            ? Color.lerp(pink, violet, wave * 2.0)!
+            : Color.lerp(violet, cyan, (wave - 0.5) * 2.0)!;
+      case NeonThemeStyle.cyberBlue:
+        final v = (x * 0.7 + rowIndex * 0.1 + phase) % 1.0;
+        final wave = 1.0 - ((v * 2.0) - 1.0).abs();
+        return Color.lerp(const Color(0xFF00F0FF), const Color(0xFF38BDF8), wave)!;
+      case NeonThemeStyle.none:
+        return const Color(0xFF3B82F6);
+    }
+  }
 
   static const List<String> customAccentHexChoices = [
     '#FF0A7A',

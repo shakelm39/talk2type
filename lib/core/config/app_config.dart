@@ -107,6 +107,10 @@ class AppConfig {
   static const String keyKbThemeBgBrightness = "vf_kb_theme_bg_brightness";
   static const String keyKbThemeBgBlur = "vf_kb_theme_bg_blur";
   static const String keyKbThemeAccent = "vf_kb_theme_accent";
+  static const String keyKbNeonLed = "vf_kb_neon_led";
+  static const String keyKbNeonTapGlow = "vf_kb_neon_tap_glow";
+  static const String keyKbNeonSparkle = "vf_kb_neon_sparkle";
+  static const String keyKbNeonGlow = "vf_kb_neon_glow";
 
   static String kbTypingLang = "bn"; // "bn" (বাংলা ফোনেটিক) or "en" (English)
   static bool kbVibrate = true;
@@ -121,6 +125,10 @@ class AppConfig {
   static double kbThemeBgBrightness = 0.65;
   static double kbThemeBgBlur = 0.0;
   static String kbThemeAccent = "#FF0A7A";
+  static bool kbNeonLed = false;
+  static bool kbNeonTapGlow = true;
+  static bool kbNeonSparkle = false;
+  static double kbNeonGlow = 0.75;
 
   /// Helper to check if a key string is valid (non-empty and not dummy placeholder)
   static bool isValidKey(String? k) {
@@ -294,6 +302,10 @@ class AppConfig {
     kbThemeBgBrightness = prefs.getDouble(keyKbThemeBgBrightness) ?? 0.65;
     kbThemeBgBlur = prefs.getDouble(keyKbThemeBgBlur) ?? 0.0;
     kbThemeAccent = prefs.getString(keyKbThemeAccent) ?? "#FF0A7A";
+    kbNeonLed = prefs.getBool(keyKbNeonLed) ?? false;
+    kbNeonTapGlow = prefs.getBool(keyKbNeonTapGlow) ?? true;
+    kbNeonSparkle = prefs.getBool(keyKbNeonSparkle) ?? false;
+    kbNeonGlow = (prefs.getDouble(keyKbNeonGlow) ?? 0.75).clamp(0.15, 1.0);
   }
 
   /// Save keyboard typing language setting ("bn" or "en")
@@ -334,6 +346,10 @@ class AppConfig {
     double? brightness,
     double? blur,
     String? accentHex,
+    bool? neonLed,
+    bool? neonTapGlow,
+    bool? neonSparkle,
+    double? neonGlow,
   }) async {
     kbThemeId = themeId;
     kbKeyBorders = keyBorders;
@@ -364,6 +380,23 @@ class AppConfig {
     if (accentHex != null) {
       kbThemeAccent = accentHex;
       await prefs.setString(keyKbThemeAccent, accentHex);
+    }
+    if (neonLed != null) {
+      kbNeonLed = neonLed;
+      await prefs.setBool(keyKbNeonLed, neonLed);
+    }
+    if (neonTapGlow != null) {
+      kbNeonTapGlow = neonTapGlow;
+      await prefs.setBool(keyKbNeonTapGlow, neonTapGlow);
+    }
+    if (neonSparkle != null) {
+      kbNeonSparkle = neonSparkle;
+      await prefs.setBool(keyKbNeonSparkle, neonSparkle);
+    }
+    if (neonGlow != null) {
+      final clamped = neonGlow.clamp(0.15, 1.0);
+      kbNeonGlow = clamped;
+      await prefs.setDouble(keyKbNeonGlow, clamped);
     }
   }
 
