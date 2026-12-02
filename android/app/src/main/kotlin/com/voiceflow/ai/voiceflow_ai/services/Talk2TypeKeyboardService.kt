@@ -73,10 +73,16 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
     private var cachedPhotoPath: String? = null
     private var cachedPhotoVersion: Long = -1L
     private var cachedPhotoDrawable: Drawable? = null
+    private var neonCoordinator: NeonAnimationCoordinator? = null
+    private var lastBuiltLang: String? = null
+    private var lastBuiltLayer: Int = -1
+    private var lastBuiltShift: Int = -1
+    private var lastBuiltThemeSig: String? = null
 
     // Root & background
     private var rootFrame: FrameLayout? = null
     private var bgImageView: ImageView? = null
+    private var neonBackdropView: NeonBackdropView? = null
     private var mainColumn: LinearLayout? = null
     private var keyboardBodyContainer: LinearLayout? = null
 
@@ -258,6 +264,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
     override fun onDestroy() {
         instance = null
+        neonCoordinator?.stop()
+        neonCoordinator?.clearDrawables()
         cancelAllLongPressCallbacks()
         stopContinuousBackspace()
         stopPulsingAnimation()
@@ -283,6 +291,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
         val theme = KeyboardThemeConfig.load(ctx)
         currentTheme = theme
+        if (neonCoordinator == null) {
+            neonCoordinator = NeonAnimationCoordinator(applicationContext)
+        }
+        neonCoordinator?.clearDrawables()
 
         initKeyPopup(ctx)
 
@@ -304,6 +316,17 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         }
         bgImageView = bgImg
         root.addView(bgImg)
+
+        val backdrop = NeonBackdropView(ctx).apply {
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        neonBackdropView = backdrop
+        neonCoordinator?.attachBackdrop(backdrop)
+        root.addView(backdrop)
 
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -331,8 +354,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             override fun onViewAttachedToWindow(v: View) {
                 ViewCompat.requestApplyInsets(column)
                 applyNavBarTheme()
+                currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
             }
             override fun onViewDetachedFromWindow(v: View) {
+                neonCoordinator?.stop()
                 cancelAllLongPressCallbacks()
                 stopContinuousBackspace()
                 dismissKeyPopup()
@@ -398,6 +423,11 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         applyThemeStyling(theme)
         updateModePillsUi()
         loadCustomPhotoAsyncIfNeeded(theme)
+        lastBuiltLang = typingLang
+        lastBuiltLayer = currentLayer
+        lastBuiltShift = shiftState
+        lastBuiltThemeSig = theme.signature
+        neonCoordinator?.syncForTheme(theme, isVisible = true)
 
         val createMs = SystemClock.elapsedRealtime() - tStart
         Log.d(PERF_TAG, "onCreateInputView took ${createMs}ms")
@@ -471,8 +501,20 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         updateActionButtonUi()
 
         val isCompact = ctx.resources.configuration.screenWidthDp <= 375
-        updateNumberRow(ctx, isCompact)
-        rebuildKeysArea(ctx, isCompact)
+        val layoutChanged = (lastBuiltLang != typingLang || lastBuiltLayer != currentLayer || lastBuiltShift != shiftState)
+
+        if (layoutChanged || themeChanged) {
+            neonCoordinator?.clearDrawables()
+            updateNumberRow(ctx, isCompact)
+            rebuildKeysArea(ctx, isCompact)
+            lastBuiltLang = typingLang
+            lastBuiltLayer = currentLayer
+            lastBuiltShift = shiftState
+            if (!themeChanged) {
+                reregisterBottomRowDrawables()
+            }
+        }
+
         updateBottomRowUi()
         updateStatusUi()
         updateModePillsUi()
@@ -481,14 +523,27 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             applyThemeStyling(freshTheme)
             loadCustomPhotoAsyncIfNeeded(freshTheme)
             applyNavBarTheme()
+            lastBuiltThemeSig = freshTheme.signature
         }
+        neonCoordinator?.syncForTheme(freshTheme, isVisible = true)
 
         if (!isPasswordInput) voicePipeline?.prewarm()
         Log.d(PERF_TAG, "onStartInputView took ${SystemClock.elapsedRealtime() - tStart}ms")
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        neonCoordinator?.stop()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        neonCoordinator?.stop()
         cancelAllLongPressCallbacks()
         stopContinuousBackspace()
         commitPhoneticBuffer()
@@ -521,6 +576,17 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         if (!hasPhoto) {
             bgImageView?.setImageDrawable(null)
             bgImageView?.visibility = View.GONE
+        }
+
+        // Neon backdrop (Cyber Blue gradient, Glossy Jelly starry bg, or ঝিকিমিকি sparkles)
+        val showBackdrop = theme.isNeon &&
+                (spec.neonStyle == NeonStyle.CYBER_BLUE ||
+                        spec.neonStyle == NeonStyle.GLOSSY_JELLY ||
+                        theme.neonSparkleEnabled)
+        neonBackdropView?.let { bd ->
+            bd.style = if (spec.neonStyle == NeonStyle.RGB_GLOW_PHOTO) NeonStyle.NONE else spec.neonStyle
+            bd.sparkleEnabled = theme.neonSparkleEnabled
+            bd.visibility = if (showBackdrop) View.VISIBLE else View.GONE
         }
 
         // Toolbar icons
@@ -596,38 +662,113 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         val borderPx = dpToPx(1)
 
         layerKeyView?.let { v ->
-            v.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, shadowPx, borderPx)
-            v.setTextColor(spec.specialKeyTextColor)
+            v.background = createThemedKeyDrawable(theme, colFraction = 0.05f, rowIndex = 4, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundText = v)
+            if (!theme.isNeon) { v.setTextColor(spec.specialKeyTextColor); v.setShadowLayer(0f, 0f, 0f, 0) }
         }
         langKeyView?.let { v ->
-            v.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, shadowPx, borderPx)
-            v.setTextColor(spec.specialKeyTextColor)
+            v.background = createThemedKeyDrawable(theme, colFraction = 0.16f, rowIndex = 4, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundText = v)
+            if (!theme.isNeon) { v.setTextColor(spec.specialKeyTextColor); v.setShadowLayer(0f, 0f, 0f, 0) }
         }
-        commaKeyContainer?.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, shadowPx, borderPx)
-        commaTextView?.setTextColor(spec.specialKeyTextColor)
-        hasantHintView?.setTextColor(spec.hintTextColor)
+        commaKeyContainer?.background = createThemedKeyDrawable(theme, colFraction = 0.25f, rowIndex = 4, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundText = commaTextView, boundHint = hasantHintView)
+        if (!theme.isNeon) {
+            commaTextView?.setTextColor(spec.specialKeyTextColor)
+            commaTextView?.setShadowLayer(0f, 0f, 0f, 0)
+            hasantHintView?.setTextColor(spec.hintTextColor)
+        }
 
-        emojiKeyBtn?.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, shadowPx, borderPx)
-        emojiKeyIconView?.setColorFilter(spec.specialKeyTextColor)
+        emojiKeyBtn?.background = createThemedKeyDrawable(theme, colFraction = 0.34f, rowIndex = 4, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundIcon = emojiKeyIconView)
+        if (!theme.isNeon) { emojiKeyIconView?.setColorFilter(spec.specialKeyTextColor) }
 
         spaceBarView?.let { v ->
-            v.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = false, isAccent = false, isSpaceBar = true, radius, shadowPx, borderPx)
-            if (currentVoiceState != "recording") {
-                v.setTextColor(adjustAlpha(spec.keyTextColor, 0.72f))
+            v.background = createThemedKeyDrawable(theme, colFraction = 0.54f, rowIndex = 4, isSpecial = false, isAccent = false, isSpaceBar = true, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundText = v)
+            if (!theme.isNeon) {
+                v.setShadowLayer(0f, 0f, 0f, 0)
+                if (currentVoiceState != "recording") {
+                    v.setTextColor(adjustAlpha(spec.keyTextColor, 0.72f))
+                }
             }
         }
 
         periodKeyView?.let { v ->
-            v.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, shadowPx, borderPx)
-            v.setTextColor(spec.specialKeyTextColor)
+            v.background = createThemedKeyDrawable(theme, colFraction = 0.78f, rowIndex = 4, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = radius, shadowPx = shadowPx, borderPx = borderPx, boundText = v)
+            if (!theme.isNeon) { v.setTextColor(spec.specialKeyTextColor); v.setShadowLayer(0f, 0f, 0f, 0) }
         }
 
-        actionButton?.background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = false, isAccent = true, isSpaceBar = false, dpToPx(22).toFloat(), 0, 0)
-        actionButtonText?.setTextColor(Color.WHITE)
-        actionButtonIcon?.setColorFilter(Color.WHITE)
+        actionButton?.background = createThemedKeyDrawable(theme, colFraction = 0.94f, rowIndex = 4, isSpecial = false, isAccent = true, isSpaceBar = false, radiusPx = dpToPx(22).toFloat(), shadowPx = 0, borderPx = 0, boundText = actionButtonText, boundIcon = actionButtonIcon)
+        if (!theme.isNeon) {
+            actionButtonText?.setTextColor(Color.WHITE)
+            actionButtonText?.setShadowLayer(0f, 0f, 0f, 0)
+            actionButtonIcon?.setColorFilter(Color.WHITE)
+        }
 
         updateModePillsUi()
         emojiPanelView?.applyTheme(theme)
+    }
+
+    private fun createThemedKeyDrawable(
+        theme: ResolvedKeyboardTheme,
+        colFraction: Float,
+        rowIndex: Int,
+        isSpecial: Boolean,
+        isAccent: Boolean,
+        isSpaceBar: Boolean,
+        radiusPx: Float,
+        shadowPx: Int,
+        borderPx: Int,
+        boundText: TextView? = null,
+        boundHint: TextView? = null,
+        boundIcon: ImageView? = null
+    ): Drawable {
+        if (!theme.isNeon) {
+            return KeyboardThemeConfig.createKeyDrawable(
+                theme = theme,
+                isSpecial = isSpecial,
+                isAccent = isAccent,
+                isSpaceBar = isSpaceBar,
+                radiusPx = radiusPx,
+                shadowPx = shadowPx,
+                borderPx = borderPx
+            )
+        }
+        val neonDrawable = NeonKeyDrawable(
+            style = theme.spec.neonStyle,
+            colFraction = colFraction,
+            rowIndex = rowIndex,
+            isSpecial = isSpecial,
+            isAccent = isAccent,
+            radiusPx = radiusPx,
+            borderWidthPx = dpToPx(2).toFloat(),
+            glowMaxPx = dpToPx(6).toFloat(),
+            glowIntensity = theme.neonGlowIntensity,
+            textGlowRadiusPx = dpToPx(4).toFloat()
+        ).apply {
+            this.boundTextView = boundText
+            this.boundHintView = boundHint
+            this.boundIconView = boundIcon
+            syncBoundViewsNow()
+        }
+        neonCoordinator?.registerDrawable(neonDrawable)
+        return neonDrawable
+    }
+
+    private fun triggerTapGlowIfNeon(view: View) {
+        val bg = view.background as? NeonKeyDrawable ?: return
+        neonCoordinator?.triggerTapGlow(bg, currentTheme?.neonTapGlowEnabled == true)
+    }
+
+    private fun reregisterBottomRowDrawables() {
+        val views = listOf(
+            layerKeyView,
+            langKeyView,
+            commaKeyContainer,
+            emojiKeyBtn,
+            spaceBarView,
+            periodKeyView,
+            actionButton
+        )
+        for (v in views) {
+            (v?.background as? NeonKeyDrawable)?.let { neonCoordinator?.registerDrawable(it) }
+        }
     }
 
     private fun loadCustomPhotoAsyncIfNeeded(theme: ResolvedKeyboardTheme) {
@@ -1197,15 +1338,6 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             val altChar = altDigits[i]
 
             val root = FrameLayout(ctx).apply {
-                background = KeyboardThemeConfig.createKeyDrawable(
-                    theme = theme,
-                    isSpecial = false,
-                    isAccent = false,
-                    isSpaceBar = false,
-                    radiusPx = dpToPx(8).toFloat(),
-                    shadowPx = dpToPx(2),
-                    borderPx = dpToPx(1)
-                )
                 layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyHeight), 1f).apply {
                     if (i < displayDigits.size - 1) marginEnd = dpToPx(gapDp)
                 }
@@ -1240,6 +1372,20 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                 }
             }
             root.addView(hintTv)
+
+            root.background = createThemedKeyDrawable(
+                theme = theme,
+                colFraction = i / 9f,
+                rowIndex = 0,
+                isSpecial = false,
+                isAccent = false,
+                isSpaceBar = false,
+                radiusPx = dpToPx(8).toFloat(),
+                shadowPx = dpToPx(2),
+                borderPx = dpToPx(1),
+                boundText = mainTv,
+                boundHint = hintTv
+            )
 
             attachKeyTouchListener(
                 target = root,
@@ -1291,7 +1437,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             val raw = qwertyRow1[i]
             val charStr = if (isUpper) raw.uppercase() else raw
             val hint = row1Hints.getOrNull(i)
-            r1.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, i < qwertyRow1.size - 1, gapDp))
+            r1.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, i < qwertyRow1.size - 1, gapDp, colFraction = i / 9f, rowIndex = 1))
         }
         area.addView(r1)
 
@@ -1311,7 +1457,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             val raw = qwertyRow2[i]
             val charStr = if (isUpper) raw.uppercase() else raw
             val hint = row2Hints.getOrNull(i)
-            r2.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, i < qwertyRow2.size - 1, gapDp))
+            r2.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, i < qwertyRow2.size - 1, gapDp, colFraction = (i + 0.5f) / 9f, rowIndex = 2))
         }
         r2.addView(View(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 0.5f).apply {
@@ -1333,19 +1479,11 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         val theme = currentTheme ?: KeyboardThemeConfig.load(ctx)
         val shiftContainer = FrameLayout(ctx).apply {
             contentDescription = "শিফট"
-            background = KeyboardThemeConfig.createKeyDrawable(
-                theme = theme,
-                isSpecial = shiftState == 0,
-                isAccent = shiftState > 0,
-                isSpaceBar = false,
-                radiusPx = dpToPx(8).toFloat(),
-                shadowPx = dpToPx(2),
-                borderPx = dpToPx(1)
-            )
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 1.5f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 handleShiftClick()
             }
@@ -1361,6 +1499,18 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             layoutParams = FrameLayout.LayoutParams(dpToPx(20), dpToPx(20), Gravity.CENTER)
         }
         shiftContainer.addView(shiftIv)
+        shiftContainer.background = createThemedKeyDrawable(
+            theme = theme,
+            colFraction = 0.05f,
+            rowIndex = 3,
+            isSpecial = shiftState == 0,
+            isAccent = shiftState > 0,
+            isSpaceBar = false,
+            radiusPx = dpToPx(8).toFloat(),
+            shadowPx = dpToPx(2),
+            borderPx = dpToPx(1),
+            boundIcon = shiftIv
+        )
         shiftKeyView = shiftContainer
         shiftIconView = shiftIv
         r3.addView(shiftContainer)
@@ -1369,10 +1519,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             val raw = qwertyRow3[i]
             val charStr = if (isUpper) raw.uppercase() else raw
             val hint = row3Hints.getOrNull(i)
-            r3.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, true, gapDp))
+            r3.addView(createLetterKeyWithHint(ctx, charStr, hint, 1f, keyH, true, gapDp, colFraction = (i + 1.5f) / 9f, rowIndex = 3))
         }
 
-        r3.addView(createBackspaceKey(ctx, keyH, 1.5f))
+        r3.addView(createBackspaceKey(ctx, keyH, 1.5f, rowIndex = 3))
         area.addView(r3)
     }
 
@@ -1392,7 +1542,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             ).apply { bottomMargin = dpToPx(gapDp + 2) }
         }
         for (i in sym1Row1.indices) {
-            r1.addView(createSymbolKey(ctx, sym1Row1[i], 1f, keyH, i < sym1Row1.size - 1, gapDp))
+            r1.addView(createSymbolKey(ctx, sym1Row1[i], 1f, keyH, i < sym1Row1.size - 1, gapDp, colFraction = i / 9f, rowIndex = 1))
         }
         area.addView(r1)
 
@@ -1408,7 +1558,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 1.0f)
         })
         for (i in sym1Row2.indices) {
-            r2.addView(createSymbolKey(ctx, sym1Row2[i], 1f, keyH, i < sym1Row2.size - 1, gapDp))
+            r2.addView(createSymbolKey(ctx, sym1Row2[i], 1f, keyH, i < sym1Row2.size - 1, gapDp, colFraction = (i + 1f) / 9f, rowIndex = 2))
         }
         r2.addView(View(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 1.0f).apply {
@@ -1433,11 +1583,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             contentDescription = "আরও চিহ্ন"
-            background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, dpToPx(8).toFloat(), dpToPx(2), dpToPx(1))
+            background = createThemedKeyDrawable(theme, colFraction = 0.05f, rowIndex = 3, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = dpToPx(8).toFloat(), shadowPx = dpToPx(2), borderPx = dpToPx(1), boundText = this)
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 1.5f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 switchLayer(2)
             }
@@ -1446,10 +1597,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
         val symList = listOf("~", "\\", "<", ">", "{", "}", "%")
         for (i in symList.indices) {
-            r3.addView(createSymbolKey(ctx, symList[i], 1f, keyH, true, gapDp))
+            r3.addView(createSymbolKey(ctx, symList[i], 1f, keyH, true, gapDp, colFraction = (i + 1.5f) / 9f, rowIndex = 3))
         }
 
-        r3.addView(createBackspaceKey(ctx, keyH, 1.5f))
+        r3.addView(createBackspaceKey(ctx, keyH, 1.5f, rowIndex = 3))
         area.addView(r3)
     }
 
@@ -1469,7 +1620,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             ).apply { bottomMargin = dpToPx(gapDp + 2) }
         }
         for (i in sym2Row1.indices) {
-            r1.addView(createSymbolKey(ctx, sym2Row1[i], 1f, keyH, i < sym2Row1.size - 1, gapDp))
+            r1.addView(createSymbolKey(ctx, sym2Row1[i], 1f, keyH, i < sym2Row1.size - 1, gapDp, colFraction = i / 9f, rowIndex = 1))
         }
         area.addView(r1)
 
@@ -1482,7 +1633,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             ).apply { bottomMargin = dpToPx(gapDp + 2) }
         }
         for (i in sym2Row2.indices) {
-            r2.addView(createSymbolKey(ctx, sym2Row2[i], 1f, keyH, i < sym2Row2.size - 1, gapDp))
+            r2.addView(createSymbolKey(ctx, sym2Row2[i], 1f, keyH, i < sym2Row2.size - 1, gapDp, colFraction = i / 9f, rowIndex = 2))
         }
         area.addView(r2)
 
@@ -1502,11 +1653,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             contentDescription = "আগের চিহ্ন"
-            background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, dpToPx(8).toFloat(), dpToPx(2), dpToPx(1))
+            background = createThemedKeyDrawable(theme, colFraction = 0.05f, rowIndex = 3, isSpecial = true, isAccent = false, isSpaceBar = false, radiusPx = dpToPx(8).toFloat(), shadowPx = dpToPx(2), borderPx = dpToPx(1), boundText = this)
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(keyH), 1.5f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 switchLayer(1)
             }
@@ -1514,10 +1666,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         r3.addView(toLayer1Key)
 
         for (i in sym2Row3.indices) {
-            r3.addView(createSymbolKey(ctx, sym2Row3[i], 1f, keyH, true, gapDp))
+            r3.addView(createSymbolKey(ctx, sym2Row3[i], 1f, keyH, true, gapDp, colFraction = (i + 1.5f) / 9f, rowIndex = 3))
         }
 
-        r3.addView(createBackspaceKey(ctx, keyH, 1.5f))
+        r3.addView(createBackspaceKey(ctx, keyH, 1.5f, rowIndex = 3))
         area.addView(r3)
     }
 
@@ -1529,19 +1681,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         weight: Float,
         heightDp: Int,
         hasMarginEnd: Boolean,
-        gapDp: Int
+        gapDp: Int,
+        colFraction: Float = 0.5f,
+        rowIndex: Int = 1
     ): View {
         val theme = currentTheme ?: KeyboardThemeConfig.load(ctx)
         val root = FrameLayout(ctx).apply {
-            background = KeyboardThemeConfig.createKeyDrawable(
-                theme = theme,
-                isSpecial = false,
-                isAccent = false,
-                isSpaceBar = false,
-                radiusPx = dpToPx(8).toFloat(),
-                shadowPx = dpToPx(2),
-                borderPx = dpToPx(1)
-            )
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(heightDp), weight).apply {
                 if (hasMarginEnd) marginEnd = dpToPx(gapDp)
             }
@@ -1561,8 +1706,9 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         }
         root.addView(mainTv)
 
+        var hintTv: TextView? = null
         if (!hintStr.isNullOrEmpty()) {
-            val hintTv = TextView(ctx).apply {
+            val hTv = TextView(ctx).apply {
                 text = hintStr
                 setTextColor(theme.spec.hintTextColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
@@ -1577,8 +1723,23 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                     rightMargin = dpToPx(3)
                 }
             }
-            root.addView(hintTv)
+            hintTv = hTv
+            root.addView(hTv)
         }
+
+        root.background = createThemedKeyDrawable(
+            theme = theme,
+            colFraction = colFraction,
+            rowIndex = rowIndex,
+            isSpecial = false,
+            isAccent = false,
+            isSpaceBar = false,
+            radiusPx = dpToPx(8).toFloat(),
+            shadowPx = dpToPx(2),
+            borderPx = dpToPx(1),
+            boundText = mainTv,
+            boundHint = hintTv
+        )
 
         attachKeyTouchListener(
             target = root,
@@ -1618,6 +1779,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                     downY = event.rawY
                     showKeyPopup(v, primaryChar, isHintPreview = false)
                     v.isPressed = true
+                    triggerTapGlowIfNeon(v)
 
                     if (!longPressChar.isNullOrEmpty()) {
                         val lpDelay = maxOf(LONG_PRESS_DELAY_MS, ViewConfiguration.getLongPressTimeout().toLong())
@@ -1689,7 +1851,9 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         weight: Float,
         heightDp: Int,
         hasMarginEnd: Boolean,
-        gapDp: Int
+        gapDp: Int,
+        colFraction: Float = 0.5f,
+        rowIndex: Int = 1
     ): View {
         val theme = currentTheme ?: KeyboardThemeConfig.load(ctx)
         return TextView(ctx).apply {
@@ -1698,14 +1862,17 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.DEFAULT
             gravity = Gravity.CENTER
-            background = KeyboardThemeConfig.createKeyDrawable(
+            background = createThemedKeyDrawable(
                 theme = theme,
+                colFraction = colFraction,
+                rowIndex = rowIndex,
                 isSpecial = false,
                 isAccent = false,
                 isSpaceBar = false,
                 radiusPx = dpToPx(8).toFloat(),
                 shadowPx = dpToPx(2),
-                borderPx = dpToPx(1)
+                borderPx = dpToPx(1),
+                boundText = this
             )
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(heightDp), weight).apply {
                 if (hasMarginEnd) marginEnd = dpToPx(gapDp)
@@ -1716,6 +1883,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                     MotionEvent.ACTION_DOWN -> {
                         showKeyPopup(v, charStr, isHintPreview = false)
                         v.isPressed = true
+                        triggerTapGlowIfNeon(v)
                     }
                     MotionEvent.ACTION_UP -> {
                         dismissKeyPopup()
@@ -1734,19 +1902,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun createBackspaceKey(ctx: Context, heightDp: Int, weight: Float): View {
+    private fun createBackspaceKey(ctx: Context, heightDp: Int, weight: Float, rowIndex: Int = 3): View {
         val theme = currentTheme ?: KeyboardThemeConfig.load(ctx)
         return FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(heightDp), weight)
-            background = KeyboardThemeConfig.createKeyDrawable(
-                theme = theme,
-                isSpecial = true,
-                isAccent = false,
-                isSpaceBar = false,
-                radiusPx = dpToPx(8).toFloat(),
-                shadowPx = dpToPx(2),
-                borderPx = dpToPx(1)
-            )
             contentDescription = "মুছুন"
 
             val icon = ImageView(ctx).apply {
@@ -1756,9 +1915,23 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             }
             addView(icon)
 
+            background = createThemedKeyDrawable(
+                theme = theme,
+                colFraction = 0.94f,
+                rowIndex = rowIndex,
+                isSpecial = true,
+                isAccent = false,
+                isSpaceBar = false,
+                radiusPx = dpToPx(8).toFloat(),
+                shadowPx = dpToPx(2),
+                borderPx = dpToPx(1),
+                boundIcon = icon
+            )
+
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        triggerTapGlowIfNeon(this)
                         playKeyFeedback()
                         handleBackspace()
                         startContinuousBackspace()
@@ -1806,7 +1979,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(rowH - 2), 1.15f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 if (currentLayer == 0) switchLayer(1) else switchLayer(0)
             }
@@ -1826,7 +2000,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(rowH - 2), 1.0f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 toggleTypingLanguage()
             }
@@ -1896,7 +2071,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             }
             background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = true, isAccent = false, isSpaceBar = false, radius, dpToPx(2), dpToPx(1))
             contentDescription = "ইমোজি প্যানেল খুলুন"
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 openEmojiPanel()
             }
@@ -1938,6 +2114,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                         isSwipe = false
                         isLongPress = false
                         v.isPressed = true
+                        triggerTapGlowIfNeon(v)
 
                         val r = object : Runnable {
                             override fun run() {
@@ -2008,7 +2185,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(rowH - 2), 0.9f).apply {
                 marginEnd = dpToPx(gapDp)
             }
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 val punc = if (typingLang == "bn") "। " else ". "
                 handleCharacterInput(punc)
@@ -2022,7 +2200,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             contentDescription = "সম্পাদন করুন"
             background = KeyboardThemeConfig.createKeyDrawable(theme, isSpecial = false, isAccent = true, isSpaceBar = false, dpToPx(22).toFloat(), 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(rowH - 2), 1.55f)
-            setOnClickListener {
+            setOnClickListener { v ->
+                triggerTapGlowIfNeon(v)
                 playKeyFeedback()
                 performEditorAction()
             }
@@ -2243,8 +2422,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         layerKeyView?.text = if (layer == 0) "?123" else "ABC"
         val ctx = keyboardContext ?: this
         val isCompact = ctx.resources.configuration.screenWidthDp <= 375
+        neonCoordinator?.clearDrawables()
         updateNumberRow(ctx, isCompact)
         rebuildKeysArea(ctx, isCompact)
+        lastBuiltLayer = currentLayer
+        reregisterBottomRowDrawables()
+        currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
     }
 
     private fun handleShiftClick() {
@@ -2260,8 +2443,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
         val ctx = keyboardContext ?: this
         val isCompact = ctx.resources.configuration.screenWidthDp <= 375
+        neonCoordinator?.clearDrawables()
         updateNumberRow(ctx, isCompact)
         rebuildKeysArea(ctx, isCompact)
+        lastBuiltShift = shiftState
+        reregisterBottomRowDrawables()
+        currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
     }
 
     private fun toggleTypingLanguage() {
@@ -2275,8 +2462,12 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         updateBottomRowUi()
         val ctx = keyboardContext ?: this
         val isCompact = ctx.resources.configuration.screenWidthDp <= 375
+        neonCoordinator?.clearDrawables()
         updateNumberRow(ctx, isCompact)
         rebuildKeysArea(ctx, isCompact)
+        lastBuiltLang = typingLang
+        reregisterBottomRowDrawables()
+        currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
     }
 
     private fun updateBottomRowUi() {
@@ -2354,9 +2545,14 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
         if (shiftState == 1) {
             shiftState = 0
+            lastBuiltShift = 0
             val ctx = keyboardContext ?: this
             val isCompact = ctx.resources.configuration.screenWidthDp <= 375
+            neonCoordinator?.clearDrawables()
+            updateNumberRow(ctx, isCompact)
             rebuildKeysArea(ctx, isCompact)
+            reregisterBottomRowDrawables()
+            currentTheme?.let { neonCoordinator?.syncForTheme(it, isVisible = true) }
         }
     }
 

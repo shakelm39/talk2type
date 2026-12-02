@@ -35,7 +35,9 @@ data class KeyboardThemeSpec(
     val toolbarIconColor: Int,
     val popupBgColor: Int,
     val popupTextColor: Int,
-    val isLight: Boolean
+    val isLight: Boolean,
+    val neonStyle: NeonStyle = NeonStyle.NONE,
+    val isRainbow: Boolean = false
 )
 
 data class ResolvedKeyboardTheme(
@@ -43,8 +45,15 @@ data class ResolvedKeyboardTheme(
     val keyBorders: Boolean,
     val customPhotoPath: String?,
     val customPhotoVersion: Long,
+    val neonLedEnabled: Boolean = false,
+    val neonTapGlowEnabled: Boolean = true,
+    val neonSparkleEnabled: Boolean = false,
+    val neonGlowIntensity: Float = 0.75f,
     val signature: String
-)
+) {
+    val isNeon: Boolean get() = spec.neonStyle != NeonStyle.NONE
+    val isAnimated: Boolean get() = isNeon && (neonLedEnabled || neonSparkleEnabled)
+}
 
 object KeyboardThemeConfig {
 
@@ -55,6 +64,10 @@ object KeyboardThemeConfig {
     const val KEY_BG_PATH = "flutter.vf_kb_theme_bg_path"
     const val KEY_BG_VERSION = "flutter.vf_kb_theme_bg_version"
     const val KEY_CUSTOM_ACCENT = "flutter.vf_kb_theme_accent"
+    const val KEY_NEON_LED = "flutter.vf_kb_neon_led"
+    const val KEY_NEON_TAP_GLOW = "flutter.vf_kb_neon_tap_glow"
+    const val KEY_NEON_SPARKLE = "flutter.vf_kb_neon_sparkle"
+    const val KEY_NEON_GLOW = "flutter.vf_kb_neon_glow"
 
     val PRESETS: Map<String, KeyboardThemeSpec> = listOf(
         KeyboardThemeSpec(
@@ -256,6 +269,141 @@ object KeyboardThemeConfig {
             popupBgColor = 0xFF52525B.toInt(),
             popupTextColor = 0xFFFFFFFF.toInt(),
             isLight = false
+        ),
+        // =====================================================================
+        // NEON / RGB PRESETS
+        // =====================================================================
+        KeyboardThemeSpec(
+            id = "neon_outline",
+            name = "Neon Outline",
+            backgroundColor = 0xFF06091A.toInt(),
+            keyColor = 0x10000000.toInt(),
+            keyPressedColor = 0x44FFFFFF.toInt(),
+            keyShadowColor = 0xFF030510.toInt(),
+            keyBorderColor = 0xFF00E5FF.toInt(),
+            keyTextColor = 0xFFFFFFFF.toInt(),
+            hintTextColor = 0xCC93C5FD.toInt(),
+            specialKeyColor = 0x260F172A.toInt(),
+            specialKeyPressedColor = 0x55334155.toInt(),
+            specialKeyTextColor = 0xFFE0F2FE.toInt(),
+            accentColor = 0xFF00E5FF.toInt(),
+            accentPressedColor = 0xFF0284C7.toInt(),
+            toolbarIconColor = 0xFF38BDF8.toInt(),
+            popupBgColor = 0xFF0F172A.toInt(),
+            popupTextColor = 0xFF00F0FF.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.NEON_OUTLINE,
+            isRainbow = true
+        ),
+        KeyboardThemeSpec(
+            id = "neon_pink_blue",
+            name = "Neon Outline Pink-Blue",
+            backgroundColor = 0xFF08081C.toInt(),
+            keyColor = 0x10000000.toInt(),
+            keyPressedColor = 0x44FF1E8A.toInt(),
+            keyShadowColor = 0xFF040410.toInt(),
+            keyBorderColor = 0xFFFF1E8A.toInt(),
+            keyTextColor = 0xFFFFFFFF.toInt(),
+            hintTextColor = 0xCCF9A8D4.toInt(),
+            specialKeyColor = 0x291E1B4B.toInt(),
+            specialKeyPressedColor = 0x554C1D95.toInt(),
+            specialKeyTextColor = 0xFFF5D0FE.toInt(),
+            accentColor = 0xFFFF1E8A.toInt(),
+            accentPressedColor = 0xFFDB2777.toInt(),
+            toolbarIconColor = 0xFF38BDF8.toInt(),
+            popupBgColor = 0xFF1E1B4B.toInt(),
+            popupTextColor = 0xFFFF4DA6.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.NEON_PINK_BLUE,
+            isRainbow = false
+        ),
+        KeyboardThemeSpec(
+            id = "glossy_jelly",
+            name = "Glossy Jelly",
+            backgroundColor = 0xFF09071A.toInt(),
+            keyColor = 0xFF7C3AED.toInt(),
+            keyPressedColor = 0xFFA855F7.toInt(),
+            keyShadowColor = 0xFF050310.toInt(),
+            keyBorderColor = 0x80FFFFFF.toInt(),
+            keyTextColor = 0xFFFFFFFF.toInt(),
+            hintTextColor = 0xE6FFFFFF.toInt(),
+            specialKeyColor = 0xFF3B0764.toInt(),
+            specialKeyPressedColor = 0xFF581C87.toInt(),
+            specialKeyTextColor = 0xFFFFFFFF.toInt(),
+            accentColor = 0xFFEC4899.toInt(),
+            accentPressedColor = 0xFFDB2777.toInt(),
+            toolbarIconColor = 0xFFF472B6.toInt(),
+            popupBgColor = 0xFF6D28D9.toInt(),
+            popupTextColor = 0xFFFFFFFF.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.GLOSSY_JELLY,
+            isRainbow = true
+        ),
+        KeyboardThemeSpec(
+            id = "rgb_glow",
+            name = "RGB Glow",
+            backgroundColor = 0xFF05050A.toInt(),
+            keyColor = 0xFF0A0B10.toInt(),
+            keyPressedColor = 0xFF1F2437.toInt(),
+            keyShadowColor = 0xFF000000.toInt(),
+            keyBorderColor = 0xFF22D3EE.toInt(),
+            keyTextColor = 0xFFFFFFFF.toInt(),
+            hintTextColor = 0xCCCBD5E1.toInt(),
+            specialKeyColor = 0xFF0E1018.toInt(),
+            specialKeyPressedColor = 0xFF23273A.toInt(),
+            specialKeyTextColor = 0xFFF1F5F9.toInt(),
+            accentColor = 0xFFFF0A7A.toInt(),
+            accentPressedColor = 0xFFDB0064.toInt(),
+            toolbarIconColor = 0xFFE2E8F0.toInt(),
+            popupBgColor = 0xFF11131C.toInt(),
+            popupTextColor = 0xFFFFFFFF.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.RGB_GLOW,
+            isRainbow = true
+        ),
+        KeyboardThemeSpec(
+            id = "rgb_glow_photo",
+            name = "RGB Glow on Photo",
+            backgroundColor = 0xFF08090E.toInt(),
+            keyColor = 0xCC0A0B10.toInt(),
+            keyPressedColor = 0xE61F2437.toInt(),
+            keyShadowColor = 0x99000000.toInt(),
+            keyBorderColor = 0xFF22D3EE.toInt(),
+            keyTextColor = 0xFFFFFFFF.toInt(),
+            hintTextColor = 0xCCFFFFFF.toInt(),
+            specialKeyColor = 0xD90E1018.toInt(),
+            specialKeyPressedColor = 0xEE23273A.toInt(),
+            specialKeyTextColor = 0xFFF1F5F9.toInt(),
+            accentColor = 0xFFFF0A7A.toInt(),
+            accentPressedColor = 0xFFDB0064.toInt(),
+            toolbarIconColor = 0xFFFFFFFF.toInt(),
+            popupBgColor = 0xE611131C.toInt(),
+            popupTextColor = 0xFFFFFFFF.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.RGB_GLOW_PHOTO,
+            isRainbow = true
+        ),
+        KeyboardThemeSpec(
+            id = "cyber_blue",
+            name = "Cyber Blue",
+            backgroundColor = 0xFF090D2B.toInt(),
+            keyColor = 0x6B0A1436.toInt(),
+            keyPressedColor = 0xAA00F0FF.toInt(),
+            keyShadowColor = 0xFF040618.toInt(),
+            keyBorderColor = 0xFF00F0FF.toInt(),
+            keyTextColor = 0xFFE6FCFF.toInt(),
+            hintTextColor = 0xCC00F0FF.toInt(),
+            specialKeyColor = 0xAD13224A.toInt(),
+            specialKeyPressedColor = 0xCC1E3A8A.toInt(),
+            specialKeyTextColor = 0xFF7DD3FC.toInt(),
+            accentColor = 0xFF00D4FF.toInt(),
+            accentPressedColor = 0xFF0284C7.toInt(),
+            toolbarIconColor = 0xFF00F0FF.toInt(),
+            popupBgColor = 0xFF0C1A40.toInt(),
+            popupTextColor = 0xFF00F0FF.toInt(),
+            isLight = false,
+            neonStyle = NeonStyle.CYBER_BLUE,
+            isRainbow = false
         )
     ).associateBy { it.id }
 
@@ -295,20 +443,51 @@ object KeyboardThemeConfig {
             Color.parseColor("#FF0A7A")
         }
 
-        val hasPhoto = themeId == "custom_photo" && bgPath != null && File(bgPath).exists()
-        val spec = if (hasPhoto) {
+        val hasPhoto = (themeId == "custom_photo" || themeId == "rgb_glow_photo") &&
+                bgPath != null && File(bgPath).exists()
+        val spec = if (themeId == "custom_photo" && hasPhoto) {
             customPhotoSpec(customAccent)
         } else {
             PRESETS[themeId] ?: PRESETS.getValue("default_dark")
         }
-        val sig = "$themeId|$keyBorders|${if (hasPhoto) bgPath else ""}|$bgVersion|$customAccent"
+
+        val neonLed = prefs.getBoolean(KEY_NEON_LED, false)
+        val neonTapGlow = prefs.getBoolean(KEY_NEON_TAP_GLOW, true)
+        val neonSparkle = prefs.getBoolean(KEY_NEON_SPARKLE, false)
+        val neonGlow = readFloatPref(prefs, KEY_NEON_GLOW, 0.75f).coerceIn(0.15f, 1.0f)
+
+        val sig = "$themeId|$keyBorders|${if (hasPhoto) bgPath else ""}|$bgVersion|$customAccent|$neonLed|$neonTapGlow|$neonSparkle|$neonGlow"
         return ResolvedKeyboardTheme(
             spec = spec,
             keyBorders = keyBorders,
             customPhotoPath = if (hasPhoto) bgPath else null,
             customPhotoVersion = bgVersion,
+            neonLedEnabled = neonLed,
+            neonTapGlowEnabled = neonTapGlow,
+            neonSparkleEnabled = neonSparkle,
+            neonGlowIntensity = neonGlow,
             signature = sig
         )
+    }
+
+    private const val DOUBLE_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu"
+
+    private fun readFloatPref(prefs: SharedPreferences, key: String, defaultVal: Float): Float {
+        return try {
+            val raw = prefs.all[key] ?: return defaultVal
+            when (raw) {
+                is Float -> raw
+                is Double -> raw.toFloat()
+                is Number -> raw.toFloat()
+                is String -> {
+                    val numStr = if (raw.startsWith(DOUBLE_PREFIX)) raw.removePrefix(DOUBLE_PREFIX) else raw
+                    numStr.toFloatOrNull() ?: defaultVal
+                }
+                else -> defaultVal
+            }
+        } catch (_: Exception) {
+            defaultVal
+        }
     }
 
     private fun readLongPref(prefs: SharedPreferences, key: String): Long {
