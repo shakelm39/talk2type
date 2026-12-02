@@ -157,10 +157,10 @@ class NeonKeyDrawable(
 
         // 1. Outer Glow (hardware BlurMaskFilter on API 28+, soft multi-stroke fallback on API 26-27)
         val glowStrength = (glowIntensity + 0.5f * tapBoost).coerceIn(0.15f, 1.35f)
-        val blurRad = (glowMaxPx * glowStrength).coerceAtLeast(1f)
+        val isRgbHalo = (style == NeonStyle.RGB_GLOW || style == NeonStyle.RGB_GLOW_PHOTO)
+        val blurRad = (glowMaxPx * (if (isRgbHalo) 1.45f else 1.0f) * glowStrength).coerceAtLeast(1f)
 
-        if (style == NeonStyle.RGB_GLOW || style == NeonStyle.RGB_GLOW_PHOTO ||
-            style == NeonStyle.NEON_OUTLINE || style == NeonStyle.NEON_PINK_BLUE ||
+        if (isRgbHalo || style == NeonStyle.NEON_OUTLINE || style == NeonStyle.NEON_PINK_BLUE ||
             style == NeonStyle.CYBER_BLUE
         ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -170,7 +170,7 @@ class NeonKeyDrawable(
                 }
                 glowPaint.maskFilter = cachedBlurMask
                 glowPaint.color = pal.glowColor
-                glowPaint.strokeWidth = borderWidthPx * (if (style == NeonStyle.RGB_GLOW || style == NeonStyle.RGB_GLOW_PHOTO) 2.2f else 1.5f)
+                glowPaint.strokeWidth = borderWidthPx * (if (isRgbHalo) 2.6f else 1.5f)
                 canvas.drawRoundRect(keyRect, effRadius, effRadius, glowPaint)
             } else {
                 glowPaint.maskFilter = null
@@ -224,7 +224,8 @@ class NeonKeyDrawable(
         // 3. Crisp Border
         if (borderWidthPx > 0f) {
             borderPaint.color = pal.borderColor
-            borderPaint.strokeWidth = borderWidthPx * (1f + 0.25f * tapBoost)
+            val borderFactor = if (isRgbHalo) 0.65f else 1.0f
+            borderPaint.strokeWidth = borderWidthPx * borderFactor * (1f + 0.25f * tapBoost)
             canvas.drawRoundRect(keyRect, effRadius, effRadius, borderPaint)
         }
     }
@@ -307,6 +308,16 @@ class NeonBackdropView(ctx: Context) : View(ctx) {
         0.84f, 0.90f, 1.3f, 3.3f,
         0.26f, 0.58f, 1.5f, 4.9f
     )
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = getDefaultSize(suggestedMinimumWidth, widthMeasureSpec)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            0
+        }
+        setMeasuredDimension(w, h)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width

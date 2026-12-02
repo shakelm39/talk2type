@@ -311,7 +311,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                0
             )
         }
         bgImageView = bgImg
@@ -321,7 +321,7 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                0
             )
         }
         neonBackdropView = backdrop
@@ -335,6 +335,17 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             setPadding(dpToPx(sidePadDp), dpToPx(4), dpToPx(sidePadDp), dpToPx(6))
+        }
+        column.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0) {
+                if (backdrop.layoutParams.height != h) {
+                    backdrop.layoutParams = backdrop.layoutParams.apply { height = h }
+                }
+                if (bgImg.layoutParams.height != h) {
+                    bgImg.layoutParams = bgImg.layoutParams.apply { height = h }
+                }
+            }
         }
 
         // Apply navigation-bar insets to bottom padding
@@ -584,6 +595,10 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
                         spec.neonStyle == NeonStyle.GLOSSY_JELLY ||
                         theme.neonSparkleEnabled)
         neonBackdropView?.let { bd ->
+            val colH = mainColumn?.height ?: 0
+            if (colH > 0 && bd.layoutParams.height != colH) {
+                bd.layoutParams = bd.layoutParams.apply { height = colH }
+            }
             bd.style = if (spec.neonStyle == NeonStyle.RGB_GLOW_PHOTO) NeonStyle.NONE else spec.neonStyle
             bd.sparkleEnabled = theme.neonSparkleEnabled
             bd.visibility = if (showBackdrop) View.VISIBLE else View.GONE
