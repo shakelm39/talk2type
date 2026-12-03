@@ -138,9 +138,18 @@ class VoiceFlowProvider extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
+    if (!AppConfig.isPro && AppConfig.isFreeTrialLocked) {
+      const expiredMsg = "ফ্রি ট্রায়ালের মেয়াদ শেষ — Pro নিন";
+      _lastError = expiredMsg;
+      await NativeBridge.setOverlayError(expiredMsg);
+      _isProcessing = false;
+      notifyListeners();
+      return;
+    }
+
     // Check Pro plan daily limit (synced with native counter)
     final currentDaily = await AppConfig.getDailyUsageCount();
-    if (!AppConfig.isPro && currentDaily >= PlanLimits.freeDailyLimit) {
+    if (!AppConfig.isPro && currentDaily >= PlanLimits.effectiveFreeDailyLimit) {
       const limitMsg = "আজকের ফ্রি সীমা শেষ — Pro নিন";
       _lastError = limitMsg;
       await NativeBridge.setOverlayError(limitMsg);

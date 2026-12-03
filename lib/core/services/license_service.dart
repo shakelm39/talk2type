@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../native/native_bridge.dart';
 import '../network/dio_client.dart';
+import 'free_trial_service.dart';
 import 'install_ping_service.dart';
 import '../../data/models/license_activation_response.dart';
 
@@ -349,7 +350,27 @@ class LicenseService {
     return _processVerifyResponseData(rawData, prefs);
   }
 
-  /// Fetch dynamic pricing and purchase info from License Hub
+  @visibleForTesting
+  Future<void> applyHubAppInfoForTesting(Map<dynamic, dynamic> data) async {
+    await _applyHubAppInfo(data);
+  }
+
+  Future<void> _applyHubAppInfo(Map<dynamic, dynamic> data) async {
+    final purchaseUrl = (data['purchase_url'] ?? data['purchaseUrl']) as String?;
+    final priceText = (data['price_text'] ?? data['priceText']) as String?;
+    String? whatsapp;
+    if (data['links'] is Map) {
+      whatsapp = (data['links'] as Map)['whatsapp']?.toString();
+    }
+    await AppConfig.setAppPricing(url: purchaseUrl, price: priceText, whatsapp: whatsapp);
+
+    final demoPayload = FreeTrialService.parseHubPayload(data);
+    if (demoPayload != null) {
+      await AppConfig.saveHubDemoSchedule(demoPayload);
+    }
+  }
+
+  /// Fetch dynamic pricing, purchase info, and remote free-trial schedule from License Hub
   Future<void> fetchHubAppInfo() async {
     try {
       final baseUrl = AppConfig.licenseApiEndpoint.trim().replaceAll(RegExp(r'/+$'), '');
@@ -363,17 +384,10 @@ class LicenseService {
       );
 
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final data = response.data as Map<String, dynamic>;
-        final purchaseUrl = (data['purchase_url'] ?? data['purchaseUrl']) as String?;
-        final priceText = (data['price_text'] ?? data['priceText']) as String?;
-        String? whatsapp;
-        if (data['links'] is Map) {
-          whatsapp = (data['links'] as Map)['whatsapp']?.toString();
-        }
-        await AppConfig.setAppPricing(url: purchaseUrl, price: priceText, whatsapp: whatsapp);
+        await _applyHubAppInfo(response.data as Map<String, dynamic>);
       }
     } catch (_) {
-      // Quiet ignore; fallback constants in AppConfig remain active
+      // Quiet ignore; fallback constants and cached trial schedule in AppConfig remain active
     }
   }
 

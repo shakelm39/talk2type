@@ -8,6 +8,7 @@ import '../providers/permission_provider.dart';
 import 'api_key_setup_screen.dart';
 import 'home_control_screen.dart';
 import 'permission_dashboard_screen.dart';
+import 'upgrade_screen.dart';
 import 'welcome_choice_screen.dart';
 
 class SplashGateScreen extends StatefulWidget {
@@ -48,13 +49,17 @@ class _SplashGateScreenState extends State<SplashGateScreen> with SingleTickerPr
   }
 
   Future<void> _navigateToNext() async {
-    await Future.delayed(const Duration(milliseconds: 1400));
+    // Always fetch dynamic pricing & hub free-trial schedule alongside splash delay
+    await Future.wait([
+      Future.delayed(const Duration(milliseconds: 1400)),
+      LicenseService.instance
+          .fetchHubAppInfo()
+          .timeout(const Duration(seconds: 3), onTimeout: () {}),
+    ]);
     if (!mounted) return;
 
     final permProv = Provider.of<PermissionProvider>(context, listen: false);
 
-    // Always fetch dynamic pricing & hub app info on every app start (non-blocking)
-    LicenseService.instance.fetchHubAppInfo();
     // Send anonymous install/usage ping (fire-and-forget, throttled 12h)
     InstallPingService.instance.sendPing();
 
@@ -63,6 +68,12 @@ class _SplashGateScreenState extends State<SplashGateScreen> with SingleTickerPr
     if (isLicenseValid) {
       // Trigger periodic verification in background
       LicenseService.instance.verifyLicensePeriodic();
+    } else if (AppConfig.isFreeTrialLocked) {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const UpgradeScreen(isTrialLocked: true)),
+      );
+      return;
     } else {
       // If user hasn't chosen free yet, present welcome choice screen
       if (!AppConfig.userChoseFree) {

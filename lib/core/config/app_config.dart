@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../native/native_bridge.dart';
+import '../services/free_trial_service.dart';
 
 class AppConfig {
   /// License check toggle.
@@ -112,6 +114,18 @@ class AppConfig {
   static const String keyKbNeonSparkle = "vf_kb_neon_sparkle";
   static const String keyKbNeonGlow = "vf_kb_neon_glow";
 
+  // Remote Free Trial Schedule Settings (synced from license.ayyzan.com hub)
+  static const String keyDemoEnabled = "vf_demo_enabled";
+  static const String keyDemoDays = "vf_demo_days";
+  static const String keyDemoHours = "vf_demo_hours";
+  static const String keyDemoDailyLimit = "vf_demo_daily_limit";
+  static const String keyDemoStartAtMs = "vf_demo_start_at_ms";
+  static const String keyDemoEndAtMs = "vf_demo_end_at_ms";
+  static const String keyTrialStartedAtMs = "vf_trial_started_at_ms";
+  static const String keyServerClockOffsetMs = "vf_server_clock_offset_ms";
+  static const String keyMaxSeenTimeMs = "vf_max_seen_time_ms";
+  static const String keyHubInfoFetchedAtMs = "vf_hub_info_fetched_at_ms";
+
   static String kbTypingLang = "bn"; // "bn" (বাংলা ফোনেটিক) or "en" (English)
   static bool kbVibrate = true;
   static bool kbSound = false;
@@ -129,6 +143,41 @@ class AppConfig {
   static bool kbNeonTapGlow = true;
   static bool kbNeonSparkle = false;
   static double kbNeonGlow = 0.75;
+
+  // Remote Free Trial state
+  static bool demoEnabled = false;
+  static double demoDays = 1.0;
+  static double demoHours = 0.0;
+  static int demoDailyLimit = 0;
+  static int demoStartAtMs = 0;
+  static int demoEndAtMs = 0;
+  static int trialStartedAtMs = 0;
+  static int serverClockOffsetMs = 0;
+  static int maxSeenTimeMs = 0;
+  static int hubInfoFetchedAtMs = 0;
+
+  static int get trustedNowMs => FreeTrialService.computeTrustedNowMs(
+        deviceNowMs: DateTime.now().millisecondsSinceEpoch,
+        serverClockOffsetMs: serverClockOffsetMs,
+        maxSeenTimeMs: maxSeenTimeMs,
+      );
+
+  static FreeTrialStatus get freeTrialStatus => FreeTrialService.evaluate(
+        isPro: isPro,
+        enableLicenseCheck: enableLicenseCheck,
+        demoEnabled: demoEnabled,
+        demoDays: demoDays,
+        demoHours: demoHours,
+        demoStartAtMs: demoStartAtMs,
+        demoEndAtMs: demoEndAtMs,
+        trialStartedAtMs: trialStartedAtMs,
+        nowMs: trustedNowMs,
+      );
+
+  static bool get isFreeTrialLocked => freeTrialStatus.isLocked;
+
+  static int get effectiveFreeDailyLimit =>
+      (demoEnabled && demoDailyLimit > 0) ? demoDailyLimit : 20;
 
   /// Helper to check if a key string is valid (non-empty and not dummy placeholder)
   static bool isValidKey(String? k) {
@@ -306,6 +355,28 @@ class AppConfig {
     kbNeonTapGlow = prefs.getBool(keyKbNeonTapGlow) ?? true;
     kbNeonSparkle = prefs.getBool(keyKbNeonSparkle) ?? false;
     kbNeonGlow = (prefs.getDouble(keyKbNeonGlow) ?? 0.75).clamp(0.15, 1.0);
+
+    // Load remote free-trial schedule settings
+    demoEnabled = prefs.getBool(keyDemoEnabled) ?? false;
+    demoDays = prefs.getDouble(keyDemoDays) ?? 1.0;
+    demoHours = prefs.getDouble(keyDemoHours) ?? 0.0;
+    demoDailyLimit = prefs.getInt(keyDemoDailyLimit) ?? 0;
+    demoStartAtMs = prefs.getInt(keyDemoStartAtMs) ?? 0;
+    demoEndAtMs = prefs.getInt(keyDemoEndAtMs) ?? 0;
+    trialStartedAtMs = prefs.getInt(keyTrialStartedAtMs) ?? 0;
+    serverClockOffsetMs = prefs.getInt(keyServerClockOffsetMs) ?? 0;
+    maxSeenTimeMs = prefs.getInt(keyMaxSeenTimeMs) ?? 0;
+    hubInfoFetchedAtMs = prefs.getInt(keyHubInfoFetchedAtMs) ?? 0;
+
+    final nowTrusted = trustedNowMs;
+    if (nowTrusted > maxSeenTimeMs) {
+      maxSeenTimeMs = nowTrusted;
+      await prefs.setInt(keyMaxSeenTimeMs, maxSeenTimeMs);
+    }
+    if (demoEnabled && trialStartedAtMs == 0) {
+      trialStartedAtMs = nowTrusted;
+      await prefs.setInt(keyTrialStartedAtMs, trialStartedAtMs);
+    }
   }
 
   /// Save keyboard typing language setting ("bn" or "en")
@@ -609,6 +680,44 @@ class AppConfig {
     if (whatsapp != null && whatsapp.isNotEmpty) {
       supportWhatsapp = whatsapp;
       await prefs.setString(keySupportWhatsapp, whatsapp);
+    }
+  }
+
+  /// Persist Hub free-trial schedule & server clock anchor cleanly
+  static Future<void> saveHubDemoSchedule(HubDemoPayload payload) async {
+    final prefs = await SharedPreferences.getInstance();
+    final deviceNow = DateTime.now().millisecondsSinceEpoch;
+
+    if (payload.serverTimeMs > 0) {
+      serverClockOffsetMs = payload.serverTimeMs - deviceNow;
+      await prefs.setInt(keyServerClockOffsetMs, serverClockOffsetMs);
+    }
+
+    final candidateNow = payload.serverTimeMs > 0
+        ? payload.serverTimeMs
+        : deviceNow + serverClockOffsetMs;
+    maxSeenTimeMs = math.max(maxSeenTimeMs, candidateNow);
+    await prefs.setInt(keyMaxSeenTimeMs, maxSeenTimeMs);
+
+    demoEnabled = payload.enabled;
+    demoDays = payload.days;
+    demoHours = payload.hours;
+    demoDailyLimit = payload.dailyLimit;
+    demoStartAtMs = payload.startAtMs;
+    demoEndAtMs = payload.endAtMs;
+    hubInfoFetchedAtMs = deviceNow;
+
+    await prefs.setBool(keyDemoEnabled, demoEnabled);
+    await prefs.setDouble(keyDemoDays, demoDays);
+    await prefs.setDouble(keyDemoHours, demoHours);
+    await prefs.setInt(keyDemoDailyLimit, demoDailyLimit);
+    await prefs.setInt(keyDemoStartAtMs, demoStartAtMs);
+    await prefs.setInt(keyDemoEndAtMs, demoEndAtMs);
+    await prefs.setInt(keyHubInfoFetchedAtMs, hubInfoFetchedAtMs);
+
+    if (demoEnabled && trialStartedAtMs == 0) {
+      trialStartedAtMs = maxSeenTimeMs;
+      await prefs.setInt(keyTrialStartedAtMs, trialStartedAtMs);
     }
   }
 

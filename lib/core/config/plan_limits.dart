@@ -1,8 +1,12 @@
 import '../constants/tone_modes.dart';
+import 'app_config.dart';
 
 class PlanLimits {
   /// Daily voice typing limit for free tier users
   static const int freeDailyLimit = 20;
+
+  /// Effective free daily limit (respects optional Hub schedule override)
+  static int get effectiveFreeDailyLimit => AppConfig.effectiveFreeDailyLimit;
 
   /// Daily voice typing limit for Pro tier (-1 denotes unlimited)
   static const int proDailyLimit = -1;
@@ -24,12 +28,12 @@ class PlanLimits {
 
   /// Get daily limit for given tier
   static int getDailyLimit({required bool isPro}) {
-    return isPro ? proDailyLimit : freeDailyLimit;
+    return isPro ? proDailyLimit : effectiveFreeDailyLimit;
   }
 
   /// Check whether user has hit the daily limit
   static bool isDailyLimitReached(int currentDailyCount, {required bool isPro}) {
     if (isPro) return false;
-    return currentDailyCount >= freeDailyLimit;
+    return currentDailyCount >= effectiveFreeDailyLimit;
   }
 }

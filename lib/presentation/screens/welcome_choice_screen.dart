@@ -9,6 +9,13 @@ class WelcomeChoiceScreen extends StatelessWidget {
   const WelcomeChoiceScreen({super.key});
 
   Future<void> _continueWithFree(BuildContext context) async {
+    if (AppConfig.isFreeTrialLocked) {
+      if (!context.mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const UpgradeScreen(isTrialLocked: true)),
+      );
+      return;
+    }
     await AppConfig.setUserChoseFree(true);
     if (!context.mounted) return;
 
@@ -172,9 +179,11 @@ class WelcomeChoiceScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      "দৈনিক ২০টি ভয়েস টাইপিং এবং প্রাকৃতিক বাংলা পাংচুয়েশন সম্পূর্ণ ফ্রি। কোনো কার্ড বা পেমেন্ট ছাড়াই শুরু করুন।",
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+                    Text(
+                      AppConfig.freeTrialStatus.isScheduleActive
+                          ? "ফ্রি ট্রায়াল (${AppConfig.freeTrialStatus.formatRemainingBn()}): দৈনিক ${AppConfig.effectiveFreeDailyLimit}টি ভয়েস টাইপিং ও বাংলা পাংচুয়েশন।"
+                          : "দৈনিক ২০টি ভয়েস টাইপিং এবং প্রাকৃতিক বাংলা পাংচুয়েশন সম্পূর্ণ ফ্রি। কোনো কার্ড বা পেমেন্ট ছাড়াই শুরু করুন।",
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
                     ),
                     const SizedBox(height: 14),
                     SizedBox(

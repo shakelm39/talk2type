@@ -5,10 +5,16 @@ import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/native/native_bridge.dart';
 import '../../core/services/license_service.dart';
+import 'home_control_screen.dart';
 import 'license_activation_screen.dart';
 
 class UpgradeScreen extends StatefulWidget {
-  const UpgradeScreen({super.key});
+  final bool isTrialLocked;
+
+  const UpgradeScreen({
+    super.key,
+    this.isTrialLocked = false,
+  });
 
   @override
   State<UpgradeScreen> createState() => _UpgradeScreenState();
@@ -18,6 +24,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
   String _savedLicenseKey = "";
   String _planName = "Talk2Type Pro — আজীবন অ্যাক্সেস";
   String _deviceId = "...";
+  bool _isRefreshingStatus = false;
 
   @override
   void initState() {
@@ -45,10 +52,38 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
       });
     }
 
-    // Refresh hub info on open (refresh price / button / links when it returns)
+    // Refresh hub info on open (refresh price / button / links / trial schedule when it returns)
     await LicenseService.instance.fetchHubAppInfo();
-    if (mounted) {
-      setState(() {});
+    if (!mounted) return;
+    if (widget.isTrialLocked && (AppConfig.isPro || !AppConfig.isFreeTrialLocked)) {
+      _exitLockScreen();
+      return;
+    }
+    setState(() {});
+  }
+
+  void _exitLockScreen() {
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeControlScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _refreshTrialStatus() async {
+    setState(() => _isRefreshingStatus = true);
+    await LicenseService.instance.fetchHubAppInfo();
+    if (!mounted) return;
+    setState(() => _isRefreshingStatus = false);
+    if (AppConfig.isPro || !AppConfig.isFreeTrialLocked) {
+      _exitLockScreen();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("ফ্রি ট্রায়াল এখনো লক রয়েছে। Pro লাইসেন্স কী দিন।"),
+          duration: Duration(seconds: 2),
+        ),
+      );
     }
   }
 
@@ -73,19 +108,26 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
   @override
   Widget build(BuildContext context) {
     final isPro = AppConfig.isPro;
+    final locked = widget.isTrialLocked && !isPro;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          isPro ? "লাইসেন্স তথ্য (Pro Active)" : "Talk2Type Pro",
-          style: const TextStyle(fontWeight: FontWeight.bold),
+    return PopScope(
+      canPop: !locked,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          automaticallyImplyLeading: !locked,
+          title: Text(
+            isPro
+                ? "লাইসেন্স তথ্য (Pro Active)"
+                : (locked ? "ফ্রি ট্রায়াল শেষ — Pro নিন" : "Talk2Type Pro"),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: isPro ? _buildProView() : _buildFreeSalesView(),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: isPro ? _buildProView() : _buildFreeSalesView(),
+          ),
         ),
       ),
     );
@@ -306,9 +348,78 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
 
   /// Sales view shown to FREE users
   Widget _buildFreeSalesView() {
+    final trialStatus = AppConfig.freeTrialStatus;
+    final locked = widget.isTrialLocked || trialStatus.isLocked;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (locked) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF450A0A),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.7)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.lock_clock_rounded, color: Color(0xFFFCA5A5), size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trialStatus.isBeforeWindow
+                            ? "ফ্রি ট্রায়াল এখনো শুরু হয়নি"
+                            : "আপনার ফ্রি ট্রায়ালের মেয়াদ শেষ হয়েছে",
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        "অ্যাপ ও কিবোর্ডের সব ফিচার পুনরায় চালু করতে নিচের লাইসেন্স কী দিয়ে Pro অ্যাক্টিভেট করুন।",
+                        style: TextStyle(fontSize: 12, color: Color(0xFFFECACA), height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (trialStatus.isScheduleActive) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.timer_outlined, color: AppColors.primaryLight, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "ফ্রি ট্রায়াল বাকি: ${trialStatus.formatRemainingBn()}",
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         // Hero Banner Card
         Container(
           padding: const EdgeInsets.all(22),
@@ -472,6 +583,26 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
+
+        if (locked) ...[
+          const SizedBox(height: 10),
+          TextButton.icon(
+            onPressed: _isRefreshingStatus ? null : _refreshTrialStatus,
+            icon: _isRefreshingStatus
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(
+              _isRefreshingStatus
+                  ? "চেক করা হচ্ছে..."
+                  : "স্ট্যাটাস রিফ্রেশ করুন (হাব থেকে চেক)",
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
 
         const SizedBox(height: 16),
 

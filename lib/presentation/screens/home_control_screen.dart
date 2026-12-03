@@ -8,8 +8,9 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/tone_modes.dart';
 import '../../core/native/native_bridge.dart';
 import '../../core/services/app_update_service.dart';
-import '../providers/license_provider.dart';
 import '../../core/services/install_ping_service.dart';
+import '../../core/services/license_service.dart';
+import '../providers/license_provider.dart';
 import '../providers/permission_provider.dart';
 import '../providers/voiceflow_provider.dart';
 import 'api_key_setup_screen.dart';
@@ -37,7 +38,9 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
     NativeBridge.registerRouteCallback((route) async {
       if ((route == 'upgrade' || route == '/upgrade') && mounted) {
         await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+          MaterialPageRoute(
+            builder: (_) => UpgradeScreen(isTrialLocked: AppConfig.isFreeTrialLocked),
+          ),
         );
         if (mounted) setState(() {});
       } else if ((route == 'permissions' || route == '/permission-dashboard') && mounted) {
@@ -67,6 +70,7 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
       Provider.of<VoiceFlowProvider>(context, listen: false).checkServiceStatus();
       Provider.of<PermissionProvider>(context, listen: false).checkAllPermissions();
       await AppConfig.getDailyUsageCount();
+      await _syncHubScheduleAndEnforceLock();
       if (mounted) setState(() {});
       _checkForAppUpdate();
 
@@ -80,6 +84,17 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
         );
       }
     });
+  }
+
+  Future<void> _syncHubScheduleAndEnforceLock() async {
+    await LicenseService.instance.fetchHubAppInfo();
+    if (!mounted) return;
+    if (!AppConfig.isPro && AppConfig.enableLicenseCheck && AppConfig.isFreeTrialLocked) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const UpgradeScreen(isTrialLocked: true)),
+        (route) => false,
+      );
+    }
   }
 
   Future<void> _checkForAppUpdate() async {
@@ -112,6 +127,7 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
       AppConfig.loadConfig().then((_) {
         if (mounted) setState(() {});
       });
+      _syncHubScheduleAndEnforceLock();
     }
   }
 
@@ -184,7 +200,9 @@ class _HomeControlScreenState extends State<HomeControlScreen> with WidgetsBindi
                 child: Text(
                   AppConfig.isPro
                       ? "PRO"
-                      : "FREE ${_toBanglaDigits(AppConfig.dailyCount)}/${_toBanglaDigits(PlanLimits.freeDailyLimit)}",
+                      : (AppConfig.freeTrialStatus.isScheduleActive
+                          ? "TRIAL • ${AppConfig.freeTrialStatus.formatRemainingBn()}"
+                          : "FREE ${_toBanglaDigits(AppConfig.dailyCount)}/${_toBanglaDigits(PlanLimits.effectiveFreeDailyLimit)}"),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
