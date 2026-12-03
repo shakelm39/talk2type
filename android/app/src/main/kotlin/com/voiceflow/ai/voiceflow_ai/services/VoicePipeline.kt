@@ -161,8 +161,10 @@ class VoicePipeline(
 
     fun canUseVoice(): Boolean {
         if (isProUser()) return true
+        if (FreeTrialManager.isTrialLocked(context)) return false
         val count = getDailyUsageCount()
-        return count < FREE_DAILY_LIMIT
+        val limit = FreeTrialManager.getEffectiveDailyLimit(context)
+        return count < limit
     }
 
     fun getDailyUsageCount(): Int {
@@ -235,7 +237,13 @@ class VoicePipeline(
         if (isListening || awaitingFinal) return
 
         if (!canUseVoice()) {
-            callback.onError("আজকের ২০টি ফ্রি ব্যবহারের সীমা শেষ হয়েছে। সীমাহীন ব্যবহারের জন্য Pro নিন।")
+            val msg = if (FreeTrialManager.isTrialLocked(context)) {
+                "ফ্রি ট্রায়ালের মেয়াদ শেষ হয়েছে। পুনরায় ব্যবহার করতে Pro অ্যাক্টিভেট করুন।"
+            } else {
+                val limit = FreeTrialManager.getEffectiveDailyLimit(context)
+                "আজকের ${limit}টি ফ্রি ব্যবহারের সীমা শেষ হয়েছে। সীমাহীন ব্যবহারের জন্য Pro নিন।"
+            }
+            callback.onError(msg)
             callback.onStateChanged("idle")
             return
         }

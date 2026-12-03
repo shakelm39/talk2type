@@ -85,6 +85,8 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
     private var neonBackdropView: NeonBackdropView? = null
     private var mainColumn: LinearLayout? = null
     private var keyboardBodyContainer: LinearLayout? = null
+    private var trialExpiredLockView: LinearLayout? = null
+    private var wasTrialLockedUi: Boolean = false
 
     // Top Toolbar (44dp)
     private var toolbarContainer: FrameLayout? = null
@@ -429,6 +431,13 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         // 6. Lazy-loaded Emoji Panel container (hidden by default, created on demand)
         root.addView(column)
         mainColumn = column
+
+        val lockPanel = createTrialExpiredLockView(ctx).apply {
+            visibility = View.GONE
+        }
+        trialExpiredLockView = lockPanel
+        root.addView(lockPanel)
+
         rootFrame = root
 
         applyThemeStyling(theme)
@@ -477,6 +486,31 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         val freshTheme = KeyboardThemeConfig.load(ctx)
         val themeChanged = currentTheme?.signature != freshTheme.signature
         currentTheme = freshTheme
+
+        // Remote free-trial schedule enforcement + background Hub refresh (6h throttle)
+        FreeTrialManager.refreshAsyncIfStale(applicationContext, bgExecutor)
+        val trialLocked = FreeTrialManager.isTrialLocked(applicationContext)
+        val insideOwnApp = info.packageName == packageName
+        if (trialLocked && !insideOwnApp) {
+            neonCoordinator?.stop()
+            bgImageView?.visibility = View.GONE
+            neonBackdropView?.visibility = View.GONE
+            mainColumn?.visibility = View.GONE
+            trialExpiredLockView?.visibility = View.VISIBLE
+            wasTrialLockedUi = true
+            Log.d(PERF_TAG, "onStartInputView (trial locked) took ${SystemClock.elapsedRealtime() - tStart}ms")
+            return
+        } else {
+            trialExpiredLockView?.visibility = View.GONE
+            mainColumn?.visibility = View.VISIBLE
+            if (wasTrialLockedUi && !themeChanged) {
+                wasTrialLockedUi = false
+                applyThemeStyling(freshTheme)
+                loadCustomPhotoAsyncIfNeeded(freshTheme)
+            } else {
+                wasTrialLockedUi = false
+            }
+        }
 
         // Password / Latin field detection
         val inputClass = info.inputType and EditorInfo.TYPE_MASK_CLASS
@@ -2753,6 +2787,100 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
         startActivity(intent)
     }
 
+    private fun createTrialExpiredLockView(ctx: Context): LinearLayout {
+        val panel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0B0F1A"))
+            setPadding(dpToPx(24), dpToPx(28), dpToPx(24), dpToPx(28))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                height = dpToPx(248)
+            }
+        }
+
+        val titleTv = TextView(ctx).apply {
+            text = "🔒 ফ্রি ট্রায়ালের মেয়াদ শেষ"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        panel.addView(titleTv)
+
+        val msgTv = TextView(ctx).apply {
+            text = "Talk2Type-এর সব ফিচার পুনরায় চালু করতে Pro লাইসেন্স কী দিয়ে অ্যাক্টিভেট করুন।"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setPadding(0, dpToPx(8), 0, dpToPx(18))
+        }
+        panel.addView(msgTv)
+
+        val btnRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val activateBtn = TextView(ctx).apply {
+            text = "🔓 Pro অ্যাক্টিভেট করুন"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dpToPx(18), dpToPx(12), dpToPx(18), dpToPx(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E11D48"))
+                cornerRadius = dpToPx(12).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1.4f
+            ).apply {
+                marginEnd = dpToPx(10)
+            }
+            setOnClickListener {
+                playKeyFeedback()
+                openUpgradeScreen()
+            }
+        }
+        btnRow.addView(activateBtn)
+
+        val switchImeBtn = TextView(ctx).apply {
+            text = "🌐 কিবোর্ড বদলান"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1E293B"))
+                cornerRadius = dpToPx(12).toFloat()
+                setStroke(dpToPx(1), Color.parseColor("#475569"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1.0f
+            )
+            setOnClickListener {
+                playKeyFeedback()
+                showImePicker()
+            }
+        }
+        btnRow.addView(switchImeBtn)
+
+        panel.addView(btnRow)
+        return panel
+    }
+
     private fun openThemeScreen() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -2831,6 +2959,11 @@ class Talk2TypeKeyboardService : InputMethodService(), VoicePipeline.Callback {
 
     private fun onMicButtonClicked() {
         commitPhoneticBuffer()
+        if (FreeTrialManager.isTrialLocked(applicationContext)) {
+            Toast.makeText(this, "ফ্রি ট্রায়ালের মেয়াদ শেষ — Pro অ্যাক্টিভেট করুন", Toast.LENGTH_LONG).show()
+            openUpgradeScreen()
+            return
+        }
         if (isPasswordInput) {
             Toast.makeText(this, "পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ 🔒", Toast.LENGTH_SHORT).show()
             return

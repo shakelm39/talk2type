@@ -1404,9 +1404,17 @@ class FloatingOverlayService : Service() {
                 stopVoiceInput()
             }
             "idle" -> {
+                FreeTrialManager.refreshAsyncIfStale(this)
                 if (!isProUser()) {
+                    if (FreeTrialManager.isTrialLocked(this)) {
+                        vibrate(50)
+                        Toast.makeText(this, "ফ্রি ট্রায়ালের মেয়াদ শেষ — Pro অ্যাক্টিভেট করুন", Toast.LENGTH_LONG).show()
+                        openUpgradeScreen()
+                        return
+                    }
                     val count = getDailyUsageCount()
-                    if (count >= 20) {
+                    val limit = FreeTrialManager.getEffectiveDailyLimit(this)
+                    if (count >= limit) {
                         vibrate(50)
                         Toast.makeText(this, "আজকের ফ্রি সীমা শেষ — Pro নিন", Toast.LENGTH_LONG).show()
                         openUpgradeScreen()
@@ -1423,9 +1431,17 @@ class FloatingOverlayService : Service() {
                 toggleModeStrip(false)
             }
             "success", "error" -> {
+                FreeTrialManager.refreshAsyncIfStale(this)
                 if (!isProUser()) {
+                    if (FreeTrialManager.isTrialLocked(this)) {
+                        vibrate(50)
+                        Toast.makeText(this, "ফ্রি ট্রায়ালের মেয়াদ শেষ — Pro অ্যাক্টিভেট করুন", Toast.LENGTH_LONG).show()
+                        openUpgradeScreen()
+                        return
+                    }
                     val count = getDailyUsageCount()
-                    if (count >= 20) {
+                    val limit = FreeTrialManager.getEffectiveDailyLimit(this)
+                    if (count >= limit) {
                         vibrate(50)
                         Toast.makeText(this, "আজকের ফ্রি সীমা শেষ — Pro নিন", Toast.LENGTH_LONG).show()
                         openUpgradeScreen()
